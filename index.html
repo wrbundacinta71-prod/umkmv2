@@ -1,0 +1,922 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kasir Warung Bunda Cinta</title>
+  
+  <!-- CSS Frameworks & Libraries -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  
+  <!-- TomSelect untuk Fitur Ketik/Cari Dropdown -->
+  <link href="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/css/tom-select.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/js/tom-select.complete.min.js"></script>
+
+  <style>
+    /* Styling Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f8fafc; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    
+    /* Loader Global */
+    .loader { border-top-color: #3b82f6; animation: spinner 1.5s linear infinite; }
+    @keyframes spinner { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    
+    /* Override TomSelect agar mirip Tailwind */
+    .ts-control { border-radius: 0.5rem !important; border-color: #cbd5e1 !important; padding: 0.5rem 0.75rem !important; font-size: 0.875rem !important; min-height: 42px; background-color: #fff !important; }
+    .ts-control.focus { border-color: #3b82f6 !important; box-shadow: 0 0 0 1px #3b82f6 !important; }
+    .ts-dropdown { border-radius: 0.5rem !important; border-color: #cbd5e1 !important; font-size: 0.875rem !important; }
+    
+    /* Print Setup */
+    @media print {
+      body * { visibility: hidden; }
+      #areaCetakFormat, #areaCetakFormat * { visibility: visible; }
+      #areaCetakFormat { position: absolute; left: 0; top: 0; width: 100%; padding: 0; margin: 0; }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased flex h-screen overflow-hidden selection:bg-blue-200">
+
+  <!-- KONFIGURASI API (WAJIB DIISI JIKA MENGGUNAKAN GITHUB PAGES) -->
+  <script>
+    const GITHUB_PAGES_MODE = true; 
+    // GANTI URL DI BAWAH DENGAN URL WEB APP GOOGLE APPS SCRIPT ANDA!
+    const API_URL = "https://script.google.com/macros/s/AKfycbyQBSHHR8CXKkCC_py0NPTsR2L4d_YA_tlqK-sr3RriPeCf7znqbgdVczql3svJY9iJHg/exec"; 
+  </script>
+
+  <!-- Toast & Modals Container -->
+  <div id="toastContainer" class="fixed top-4 right-4 z-50 flex flex-col gap-2"></div>
+  
+  <!-- Global Custom Confirm Modal -->
+  <div id="modalConfirm" class="hidden fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center backdrop-blur-sm p-4">
+    <div class="bg-white rounded-xl shadow-xl w-full max-w-sm overflow-hidden transform scale-100 transition-all">
+      <div class="p-5 text-center">
+        <div class="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto mb-4">
+          <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+        </div>
+        <h3 class="text-lg font-bold text-slate-800 mb-2">Konfirmasi Tindakan</h3>
+        <p id="confirmMsg" class="text-sm text-slate-500 mb-6">Apakah Anda yakin ingin melakukan ini?</p>
+        <div class="flex gap-3">
+          <button onclick="closeConfirm()" class="flex-1 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-medium transition">Batal</button>
+          <button id="btnConfirmAction" class="flex-1 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg font-medium shadow-sm transition">Ya, Lanjutkan</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SIDEBAR NAVIGATION -->
+  <aside id="sidebar" class="w-64 bg-slate-900 text-slate-300 flex flex-col flex-shrink-0 transition-transform transform -translate-x-full lg:translate-x-0 absolute lg:relative z-40 h-full shadow-2xl lg:shadow-none">
+    <div class="h-16 flex items-center px-6 bg-slate-950 border-b border-slate-800">
+      <i data-lucide="store" class="text-blue-500 w-6 h-6 mr-2"></i>
+      <h1 class="text-lg font-bold text-white tracking-tight">Bunda Cinta <span class="text-xs font-normal text-slate-400">POS</span></h1>
+      <button onclick="toggleSidebar()" class="ml-auto lg:hidden text-slate-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+    </div>
+    
+    <div class="flex-1 overflow-y-auto py-4 px-3 space-y-6 custom-scrollbar">
+      <div>
+        <p class="px-3 text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Kasir & Transaksi</p>
+        <nav class="space-y-1">
+          <button onclick="switchTab('kasir')" id="nav-kasir" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium bg-blue-600 text-white shadow-sm transition">
+            <i data-lucide="calculator" class="w-4 h-4"></i> Point of Sale
+          </button>
+          <button onclick="switchTab('bayar')" id="nav-bayar" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-400 hover:bg-slate-800 hover:text-white transition">
+            <i data-lucide="wallet" class="w-4 h-4"></i> Bayar Utang
+          </button>
+        </nav>
+      </div>
+
+      <div>
+        <p class="px-3 text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Laporan</p>
+        <nav class="space-y-1">
+          <button onclick="switchTab('riwayat')" id="nav-riwayat" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-400 hover:bg-slate-800 hover:text-white transition">
+            <i data-lucide="book-open" class="w-4 h-4"></i> Buku Utang
+          </button>
+          <button onclick="switchTab('transaksi')" id="nav-transaksi" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-400 hover:bg-slate-800 hover:text-white transition">
+            <i data-lucide="receipt" class="w-4 h-4"></i> Semua Transaksi
+          </button>
+        </nav>
+      </div>
+
+      <div>
+        <p class="px-3 text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Data Master</p>
+        <nav class="space-y-1">
+          <button onclick="switchTab('barang')" id="nav-barang" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-400 hover:bg-slate-800 hover:text-white transition">
+            <i data-lucide="box" class="w-4 h-4"></i> Master Barang
+          </button>
+          <button onclick="switchTab('pelanggan')" id="nav-pelanggan" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-400 hover:bg-slate-800 hover:text-white transition">
+            <i data-lucide="users" class="w-4 h-4"></i> Master Pelanggan
+          </button>
+          <button onclick="switchTab('pengaturan')" id="nav-pengaturan" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-400 hover:bg-slate-800 hover:text-white transition">
+            <i data-lucide="settings" class="w-4 h-4"></i> Pengaturan
+          </button>
+        </nav>
+      </div>
+    </div>
+  </aside>
+
+  <!-- MAIN WORKSPACE -->
+  <main class="flex-1 flex flex-col min-w-0 bg-slate-50">
+    
+    <!-- Header Mobile Toggle & Status -->
+    <header class="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-4 sm:px-6 z-10 d-print-none">
+      <div class="flex items-center gap-4">
+        <button onclick="toggleSidebar()" class="lg:hidden text-slate-500 hover:text-slate-800">
+          <i data-lucide="menu" class="w-6 h-6"></i>
+        </button>
+        <h2 id="pageTitle" class="text-lg font-bold text-slate-800">Point of Sale</h2>
+      </div>
+      <div class="text-xs font-medium px-3 py-1 bg-green-100 text-green-700 rounded-full flex items-center gap-1.5">
+        <span class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span> Sistem Aktif
+      </div>
+    </header>
+
+    <!-- Content Area -->
+    <div class="flex-1 overflow-y-auto p-4 sm:p-6 d-print-none relative">
+      
+      <!-- Global Loader -->
+      <div id="globalLoader" class="absolute inset-0 bg-slate-50 z-20 flex flex-col items-center justify-center">
+        <div class="loader ease-linear rounded-full border-4 border-t-4 border-slate-200 h-12 w-12 mb-4"></div>
+        <p class="text-slate-500 font-medium">Menghubungkan ke Server...</p>
+      </div>
+
+      <!-- ==================== VIEW: KASIR ==================== -->
+      <div id="view-kasir" class="view-panel grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Panel Input (Kiri) -->
+        <div class="lg:col-span-7 bg-white rounded-xl shadow-sm border border-slate-200 flex flex-col">
+          <div class="p-5 flex-1 space-y-4">
+            
+            <div class="grid grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-semibold text-slate-500 mb-1 uppercase">Tanggal</label>
+                <input type="date" id="txtTanggal" class="w-full rounded-lg border-slate-300 border px-3 py-2 text-sm focus:ring-blue-500 outline-none">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-500 mb-1 uppercase">Metode</label>
+                <select id="selJenis" onchange="onJenisChange()" class="w-full rounded-lg border-slate-300 border px-3 py-2 text-sm font-medium focus:ring-blue-500 outline-none">
+                  <option value="Tunai">💰 Tunai / Cash</option>
+                  <option value="Utang">📝 Catat Bon / Utang</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Pemilihan Grup & Pelanggan dengan TomSelect -->
+            <div class="grid grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-semibold text-slate-500 mb-1 uppercase">Grup Pelanggan</label>
+                <select id="selGrup" class="w-full"><option value="">-- Ketik/Pilih Grup --</option></select>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-500 mb-1 uppercase">Nama Pelanggan</label>
+                <select id="selPelanggan" class="w-full"><option value="">-- Ketik/Pilih Pelanggan --</option></select>
+              </div>
+            </div>
+
+            <div id="panelBarang" class="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-3">
+              <label class="block text-xs font-semibold text-slate-500 uppercase">Keranjang Belanja</label>
+              <!-- Pencarian Barang TomSelect -->
+              <select id="selBarang" class="w-full"><option value="">+ Ketik/Cari Barang</option></select>
+
+              <!-- Form Tambah Barang Manual / Luar Master -->
+              <div class="flex gap-2 pt-2 border-t border-slate-200 mt-2">
+                <input type="text" id="txtManualNama" placeholder="Ketik nama item di luar master..." class="flex-1 rounded-lg border-slate-300 border px-3 py-2 text-sm outline-none focus:ring-blue-500 bg-white">
+                <input type="number" id="txtManualHarga" placeholder="Harga (Rp)" class="w-28 rounded-lg border-slate-300 border px-3 py-2 text-sm outline-none focus:ring-blue-500 bg-white">
+                <button onclick="tambahBarangManual()" class="bg-slate-800 text-white px-3 py-2 rounded-lg text-sm font-medium hover:bg-slate-900 transition">Tambah</button>
+              </div>
+
+              <div id="keranjangList" class="space-y-2 mt-2 max-h-48 overflow-y-auto pr-1"></div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-500 mb-1 uppercase">Catatan Nota</label>
+              <textarea id="txtKeterangan" rows="2" class="w-full rounded-lg border-slate-300 border px-3 py-2 text-sm focus:ring-blue-500 outline-none" placeholder="Otomatis..."></textarea>
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel Pembayaran & Nota (Kanan) -->
+        <div class="lg:col-span-5 flex flex-col gap-6">
+          <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+             <div class="flex justify-between items-center pb-3 border-b border-slate-100 mb-4">
+                <span class="text-sm font-semibold text-slate-500 uppercase">Total Belanja</span>
+                <span class="text-2xl font-bold text-slate-800" id="lblTotal">Rp 0</span>
+             </div>
+             <div class="space-y-3">
+                <div>
+                  <label class="block text-xs font-semibold text-blue-600 mb-1 uppercase">Uang Tunai Diterima</label>
+                  <input type="number" id="numBayar" oninput="kalkulasiAkhir()" class="w-full rounded-lg border-blue-300 border px-3 py-2.5 text-lg font-bold text-blue-700 text-right focus:ring-blue-500 outline-none bg-blue-50/50" value="0">
+                </div>
+                <div class="flex justify-between items-center pt-2">
+                  <span class="text-sm font-semibold text-red-500 uppercase">Masuk Utang</span>
+                  <span class="text-lg font-bold text-red-600" id="lblUtang">Rp 0</span>
+                </div>
+             </div>
+             <button id="btnSimpan" onclick="prosesSimpan()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-lg shadow-sm mt-5 flex justify-center items-center gap-2 transition">
+               <i data-lucide="check-circle" class="w-5 h-5"></i> Simpan Transaksi
+             </button>
+          </div>
+
+          <!-- Struk Preview -->
+          <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 flex-1 flex flex-col items-center justify-center">
+             <div id="notaKosong" class="text-center text-slate-400">
+               <i data-lucide="printer" class="w-10 h-10 mx-auto mb-2 opacity-30"></i>
+               <p class="text-xs">Struk muncul setelah transaksi disimpan.</p>
+             </div>
+             <div id="areaNotaPreview" class="hidden w-full font-mono text-[11px] leading-tight bg-slate-50 p-4 border border-slate-200 rounded-md">
+                <div class="text-center font-bold text-sm mb-1">WARUNG BUNDA CINTA</div>
+                <div class="text-center border-b border-dashed border-slate-400 pb-2 mb-2">Nota: <span id="notaNo"></span></div>
+                <table class="w-full mb-2"><tr><td class="w-12">Tgl</td><td>: <span id="notaTgl"></span></td></tr><tr><td>Nama</td><td>: <span id="notaPelanggan"></span></td></tr></table>
+                <div class="border-t border-b border-dashed border-slate-400 py-2 mb-2 space-y-1" id="notaRincian"></div>
+                <table class="w-full font-bold">
+                  <tr><td>Total</td><td class="text-right">Rp <span id="notaTotalTxt">0</span></td></tr>
+                  <tr class="text-green-600"><td>Tunai</td><td class="text-right">Rp <span id="notaBayarTxt">0</span></td></tr>
+                  <tr class="text-red-600"><td>Utang</td><td class="text-right">Rp <span id="notaUtangTxt">0</span></td></tr>
+                </table>
+                <button onclick="cetakNotaSaja()" class="mt-4 w-full bg-slate-800 text-white py-1.5 rounded text-xs">Cetak Struk</button>
+             </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== VIEW: BAYAR UTANG ==================== -->
+      <div id="view-bayar" class="view-panel hidden max-w-2xl mx-auto">
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+          <div class="p-5 border-b border-slate-100 bg-slate-50/50">
+            <h2 class="font-semibold text-lg flex items-center gap-2"><i data-lucide="wallet" class="w-5 h-5 text-blue-500"></i> Form Pembayaran Utang</h2>
+          </div>
+          <div class="p-6 space-y-5">
+            
+            <div class="grid grid-cols-2 gap-4">
+              <div>
+                <label class="block text-sm font-medium text-slate-700 mb-1">Grup Pelanggan</label>
+                <select id="bayarGrup" class="w-full"><option value="">-- Pilih Grup --</option></select>
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-slate-700 mb-1">Nama Pelanggan</label>
+                <select id="bayarPelanggan" class="w-full"><option value="">-- Pilih Pelanggan --</option></select>
+              </div>
+            </div>
+            
+            <div class="bg-red-50 border border-red-100 p-4 rounded-lg flex justify-between items-center">
+              <span class="text-sm font-semibold text-red-600">Total Sisa Utang Saat Ini:</span>
+              <span class="text-xl font-bold text-red-700" id="lblBayarSisaUtang">Rp 0</span>
+            </div>
+
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1">Tanggal Pembayaran</label>
+              <input type="date" id="bayarTanggal" class="w-full rounded-lg border-slate-300 border px-3 py-2 text-sm focus:ring-blue-500 outline-none">
+            </div>
+
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1">Nominal Uang yang Dibayar (Rp)</label>
+              <input type="number" id="bayarNominal" class="w-full rounded-lg border-blue-300 border px-3 py-3 text-lg font-bold text-blue-700 focus:ring-blue-500 outline-none bg-blue-50/50" placeholder="0">
+            </div>
+
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1">Keterangan / Catatan</label>
+              <textarea id="bayarKeterangan" rows="2" class="w-full rounded-lg border-slate-300 border px-3 py-2 text-sm focus:ring-blue-500 outline-none" placeholder="Pembayaran cicilan / pelunasan utang"></textarea>
+            </div>
+
+            <button id="btnProsesBayar" onclick="prosesBayarUtang()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 rounded-lg shadow-sm transition flex items-center justify-center gap-2">
+              <i data-lucide="check" class="w-5 h-5"></i> Proses Pembayaran
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== VIEW: RIWAYAT UTANG ==================== -->
+      <div id="view-riwayat" class="view-panel hidden">
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+          <div class="p-5 flex flex-col sm:flex-row justify-between items-center gap-4 border-b border-slate-100 bg-slate-50/50">
+            <h2 class="font-semibold text-lg">Buku Piutang Pelanggan</h2>
+            <div class="text-sm font-bold bg-rose-100 text-rose-700 px-4 py-2 rounded-lg border border-rose-200">
+              Sisa Utang Aktual: Rp <span id="lblTotalUtangGlobal">0</span>
+            </div>
+          </div>
+          <div class="p-4 grid grid-cols-1 md:grid-cols-5 gap-4 bg-white border-b border-slate-100 items-end">
+             <div class="md:col-span-1">
+               <label class="block text-xs text-slate-500 mb-1">Grup</label>
+               <select id="filterRiwayatGrup" class="w-full"><option value="">-- Grup --</option></select>
+             </div>
+             <div class="md:col-span-1">
+               <label class="block text-xs text-slate-500 mb-1">Pelanggan</label>
+               <select id="filterRiwayatPel" class="w-full"><option value="">-- Pelanggan --</option></select>
+             </div>
+             <div class="md:col-span-1">
+               <label class="block text-xs text-slate-500 mb-1">Tgl Mulai</label>
+               <input type="date" id="filterRiwayatMulai" class="w-full rounded-lg border-slate-300 border px-3 py-2 text-sm outline-none">
+             </div>
+             <div class="md:col-span-1">
+               <label class="block text-xs text-slate-500 mb-1">Tgl Akhir</label>
+               <input type="date" id="filterRiwayatAkhir" class="w-full rounded-lg border-slate-300 border px-3 py-2 text-sm outline-none">
+             </div>
+             <div class="md:col-span-1">
+               <button onclick="loadRiwayat(1)" class="w-full bg-slate-800 text-white py-2 rounded-lg text-sm font-medium hover:bg-slate-900">Filter Data</button>
+             </div>
+          </div>
+          <div class="overflow-x-auto min-h-[300px] relative">
+             <div id="loaderRiwayat" class="hidden absolute inset-0 bg-white/70 z-10 flex items-center justify-center"><div class="loader rounded-full border-4 h-8 w-8"></div></div>
+             <table class="w-full text-left text-sm text-slate-600">
+               <thead class="bg-slate-50 text-slate-700 text-xs uppercase border-b border-slate-200">
+                 <tr><th class="px-4 py-3">Tanggal</th><th class="px-4 py-3">Transaksi</th><th class="px-4 py-3 text-right">Utang (+)</th><th class="px-4 py-3 text-right">Bayar (-)</th></tr>
+               </thead>
+               <tbody id="tblRiwayatBody" class="divide-y divide-slate-100"></tbody>
+             </table>
+          </div>
+          <div class="p-4 flex items-center justify-between bg-slate-50 border-t border-slate-100">
+             <div id="pgRiwayat" class="text-xs text-slate-500">Hal 1</div>
+             <div class="flex gap-2">
+               <button onclick="loadRiwayat(pagination.page-1)" id="btnRiwayatPrev" class="px-3 py-1 border rounded text-sm bg-white" disabled>Prev</button>
+               <button onclick="loadRiwayat(pagination.page+1)" id="btnRiwayatNext" class="px-3 py-1 border rounded text-sm bg-white" disabled>Next</button>
+             </div>
+             <button onclick="cetakLaporanRiwayat()" class="bg-rose-600 hover:bg-rose-700 text-white px-4 py-1.5 rounded-lg text-sm flex gap-2 items-center"><i data-lucide="printer" class="w-4 h-4"></i> Cetak Dokumen</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== VIEW: SEMUA TRANSAKSI ==================== -->
+      <div id="view-transaksi" class="view-panel hidden">
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+          <div class="p-5 border-b border-slate-100 flex justify-between items-center"><h2 class="font-semibold text-lg">Semua Transaksi</h2></div>
+          <div class="p-4 bg-slate-50 border-b border-slate-100 flex gap-3">
+            <input type="text" id="searchTrx" placeholder="Cari No Nota atau Nama..." class="flex-1 rounded-lg border-slate-300 border px-3 py-2 text-sm outline-none">
+            <button onclick="loadTransaksi(1)" class="bg-blue-600 text-white px-4 rounded-lg text-sm font-medium">Cari</button>
+          </div>
+          <div class="overflow-x-auto min-h-[300px] relative">
+             <div id="loaderTrx" class="hidden absolute inset-0 bg-white/70 z-10 flex items-center justify-center"><div class="loader h-8 w-8"></div></div>
+             <table class="w-full text-left text-sm text-slate-600">
+               <thead class="bg-slate-50 text-slate-700 text-xs uppercase border-b border-slate-200">
+                 <tr><th class="px-4 py-3">Tgl</th><th class="px-4 py-3">Nota & Pelanggan</th><th class="px-4 py-3">Total / Ket</th><th class="px-4 py-3 text-center">Aksi (Koreksi)</th></tr>
+               </thead>
+               <tbody id="tblTrxBody" class="divide-y divide-slate-100"></tbody>
+             </table>
+          </div>
+          <div class="p-4 flex items-center justify-between bg-slate-50 border-t border-slate-100">
+             <div id="pgTrx" class="text-xs text-slate-500">Hal 1</div>
+             <div class="flex gap-2">
+               <button onclick="loadTransaksi(paginationTrx.page-1)" id="btnTrxPrev" class="px-3 py-1 border rounded text-sm bg-white" disabled>Prev</button>
+               <button onclick="loadTransaksi(paginationTrx.page+1)" id="btnTrxNext" class="px-3 py-1 border rounded text-sm bg-white" disabled>Next</button>
+             </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== VIEW: MASTER BARANG ==================== -->
+      <div id="view-barang" class="view-panel hidden">
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+          <div class="p-5 border-b border-slate-100 flex justify-between items-center">
+             <h2 class="font-semibold text-lg">Master Barang</h2>
+             <button onclick="bukaModalBarang()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium shadow-sm transition flex gap-2"><i data-lucide="plus" class="w-4 h-4"></i> Tambah Barang</button>
+          </div>
+          <div class="overflow-x-auto"><table class="w-full text-left text-sm text-slate-600"><thead class="bg-slate-50 text-slate-700 text-xs uppercase border-b"><tr><th class="px-4 py-3">Nama Barang</th><th class="px-4 py-3">Harga Tunai</th><th class="px-4 py-3">Harga Utang</th><th class="px-4 py-3 text-center">Aksi</th></tr></thead><tbody id="tblBarangBody" class="divide-y"></tbody></table></div>
+        </div>
+      </div>
+
+      <!-- ==================== VIEW: MASTER PELANGGAN ==================== -->
+      <div id="view-pelanggan" class="view-panel hidden">
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+          <div class="p-5 border-b border-slate-100 flex justify-between items-center">
+             <h2 class="font-semibold text-lg">Master Pelanggan</h2>
+             <button onclick="bukaModalPelanggan()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium shadow-sm transition flex gap-2"><i data-lucide="plus" class="w-4 h-4"></i> Tambah Pelanggan</button>
+          </div>
+          <div class="overflow-x-auto"><table class="w-full text-left text-sm text-slate-600"><thead class="bg-slate-50 text-slate-700 text-xs uppercase border-b"><tr><th class="px-4 py-3">Nama</th><th class="px-4 py-3">Grup</th><th class="px-4 py-3">Telepon</th><th class="px-4 py-3 text-center">Aksi</th></tr></thead><tbody id="tblPelangganBody" class="divide-y"></tbody></table></div>
+        </div>
+      </div>
+
+      <!-- ==================== VIEW: PENGATURAN ==================== -->
+      <div id="view-pengaturan" class="view-panel hidden max-w-2xl">
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+          <div class="p-5 border-b border-slate-100"><h2 class="font-semibold text-lg">Pengaturan Bank & QRIS</h2></div>
+          <div class="p-6 space-y-4">
+             <input type="hidden" id="set_id">
+             <div><label class="block text-sm font-medium mb-1">Nama Bank</label><input type="text" id="set_bank" class="w-full rounded border px-3 py-2 text-sm outline-none"></div>
+             <div><label class="block text-sm font-medium mb-1">No. Rekening</label><input type="text" id="set_rek" class="w-full rounded border px-3 py-2 text-sm outline-none"></div>
+             <div><label class="block text-sm font-medium mb-1">Atas Nama</label><input type="text" id="set_nama" class="w-full rounded border px-3 py-2 text-sm outline-none"></div>
+             <div><label class="block text-sm font-medium mb-1">URL QRIS (Gunakan Link Thumbnail G-Drive)</label><input type="text" id="set_qris" class="w-full rounded border px-3 py-2 text-sm outline-none"></div>
+             <button onclick="simpanPengaturan()" class="w-full bg-blue-600 text-white py-2 rounded-lg font-medium mt-4">Simpan Pengaturan</button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- Modal Barang -->
+  <div id="modalBarang" class="hidden fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
+    <div class="bg-white rounded-xl shadow-xl w-full max-w-md overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50">
+        <h3 class="font-bold text-slate-800" id="mbTitle">Form Barang</h3>
+        <button onclick="closeModal('modalBarang')" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div class="p-5 space-y-4">
+        <input type="hidden" id="mb_id">
+        <div><label class="block text-sm font-medium mb-1">Nama Barang</label><input type="text" id="mb_nama" class="w-full border rounded px-3 py-2 text-sm outline-none"></div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="block text-sm font-medium mb-1">Harga Tunai</label><input type="number" id="mb_tunai" class="w-full border rounded px-3 py-2 text-sm outline-none"></div>
+          <div><label class="block text-sm font-medium mb-1">Harga Utang</label><input type="number" id="mb_utang" class="w-full border rounded px-3 py-2 text-sm outline-none"></div>
+        </div>
+        <div><label class="block text-sm font-medium mb-1">Satuan</label><input type="text" id="mb_satuan" placeholder="Pcs, Kg, Liter..." class="w-full border rounded px-3 py-2 text-sm outline-none"></div>
+        <button onclick="simpanBarang()" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-lg font-medium shadow-sm transition">Simpan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Pelanggan -->
+  <div id="modalPelanggan" class="hidden fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
+    <div class="bg-white rounded-xl shadow-xl w-full max-w-md overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50">
+        <h3 class="font-bold text-slate-800" id="mpTitle">Form Pelanggan</h3>
+        <button onclick="closeModal('modalPelanggan')" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div class="p-5 space-y-4">
+        <input type="hidden" id="mp_id">
+        <div><label class="block text-sm font-medium mb-1">Nama Pelanggan</label><input type="text" id="mp_nama" class="w-full border rounded px-3 py-2 text-sm outline-none"></div>
+        <div>
+          <label class="block text-sm font-medium mb-1">Grup Pelanggan</label>
+          <input type="text" id="mp_grup" placeholder="Umum, Grosir, Keluarga..." class="w-full border rounded px-3 py-2 text-sm outline-none bg-white">
+        </div>
+        <div><label class="block text-sm font-medium mb-1">Telepon (Opsional)</label><input type="text" id="mp_telp" class="w-full border rounded px-3 py-2 text-sm outline-none"></div>
+        <button onclick="simpanPelanggan()" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-lg font-medium shadow-sm transition">Simpan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Area Cetak Print -->
+  <div id="areaCetakFormat" class="hidden"></div>
+
+<script>
+  // STATE MANAGEMENT
+  let appData = { barang: [], pelanggan: [], pengaturan: {} };
+  let keranjang = [];
+  let pagination = { page: 1, limit: 15 };
+  let paginationTrx = { page: 1, limit: 15 };
+  let currentRiwayat = [];
+  
+  // HELPERS
+  const formatRp = num => parseInt(num || 0).toLocaleString('id-ID');
+  const getVal = id => document.getElementById(id).value;
+  const setVal = (id, val) => document.getElementById(id).value = val;
+  const setHtml = (id, html) => document.getElementById(id).innerHTML = html;
+
+  document.addEventListener("DOMContentLoaded", () => {
+    lucide.createIcons();
+    setVal('txtTanggal', new Date().toISOString().substring(0, 10));
+    setVal('bayarTanggal', new Date().toISOString().substring(0, 10));
+    
+    let hariIni = new Date();
+    let satuBulanLalu = new Date(); satuBulanLalu.setMonth(hariIni.getMonth() - 1);
+    setVal('filterRiwayatAkhir', hariIni.toISOString().substring(0, 10));
+    setVal('filterRiwayatMulai', satuBulanLalu.toISOString().substring(0, 10));
+
+    fetchMasterData();
+  });
+
+  // API COMMUNICATION
+  async function callServer(action, payload = {}) {
+    if (typeof GITHUB_PAGES_MODE !== 'undefined' && GITHUB_PAGES_MODE) {
+      if(!API_URL || API_URL.includes("...")) throw new Error("API_URL belum dikonfigurasi di HTML.");
+      try {
+        const response = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: action, payload: payload })
+        });
+        const res = await response.json();
+        if (!res.success) throw new Error(res.message);
+        return res;
+      } catch (err) { throw new Error("Gagal terhubung ke API: " + err.message); }
+    } else {
+      return new Promise((resolve, reject) => {
+        google.script.run
+          .withSuccessHandler(res => res.success ? resolve(res) : reject(new Error(res.message)))
+          .withFailureHandler(err => reject(new Error(err.message)))[action](payload);
+      });
+    }
+  }
+
+  // GLOBAL UI
+  function showToast(message, type = 'success') {
+    const container = document.getElementById('toastContainer');
+    const toast = document.createElement('div');
+    const colors = type === 'success' ? 'bg-emerald-600' : 'bg-red-600';
+    toast.className = `${colors} text-white px-4 py-3 rounded shadow-lg text-sm flex items-center gap-2 transform transition-all duration-300 translate-x-full opacity-0`;
+    toast.innerHTML = `<i data-lucide="${type === 'success' ? 'check-circle' : 'alert-circle'}" class="w-4 h-4"></i> ${message}`;
+    container.appendChild(toast);
+    lucide.createIcons();
+    setTimeout(() => toast.classList.remove('translate-x-full', 'opacity-0'), 10);
+    setTimeout(() => { toast.classList.add('translate-x-full', 'opacity-0'); setTimeout(() => toast.remove(), 300); }, 3000);
+  }
+
+  let confirmAction = null;
+  function openConfirm(msg, callback) { document.getElementById('confirmMsg').innerText = msg; confirmAction = callback; document.getElementById('modalConfirm').classList.remove('hidden'); }
+  function closeConfirm() { document.getElementById('modalConfirm').classList.add('hidden'); confirmAction = null; }
+  document.getElementById('btnConfirmAction').addEventListener('click', () => { if(confirmAction) confirmAction(); closeConfirm(); });
+
+  function toggleSidebar() { document.getElementById('sidebar').classList.toggle('-translate-x-full'); }
+  
+  const TABS = ['kasir', 'bayar', 'riwayat', 'transaksi', 'barang', 'pelanggan', 'pengaturan'];
+  const TITLES = { kasir: 'Point of Sale', bayar: 'Form Pembayaran Utang', riwayat: 'Buku Riwayat Utang', transaksi: 'Semua Transaksi', barang: 'Master Barang', pelanggan: 'Master Pelanggan', pengaturan: 'Pengaturan Sistem' };
+
+  function switchTab(tabId) {
+    TABS.forEach(t => {
+      document.getElementById(`view-${t}`).classList.add('hidden');
+      const nav = document.getElementById(`nav-${t}`);
+      if(nav) nav.className = "w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-400 hover:bg-slate-800 hover:text-white transition";
+    });
+    document.getElementById(`view-${tabId}`).classList.remove('hidden');
+    const activeNav = document.getElementById(`nav-${tabId}`);
+    if(activeNav) activeNav.className = "w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium bg-blue-600 text-white shadow-sm transition";
+    document.getElementById('pageTitle').innerText = TITLES[tabId];
+    if(window.innerWidth < 1024) toggleSidebar();
+    
+    if(tabId === 'transaksi') loadTransaksi(1);
+    if(tabId === 'barang') renderTableBarang();
+    if(tabId === 'pelanggan') renderTablePelanggan();
+    if(tabId === 'pengaturan') isiFormPengaturan();
+  }
+
+  function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
+  function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+
+  // INIT TOMSELECT
+  function destroyTS(id) {
+    let el = document.getElementById(id);
+    if (el && el.tomselect) el.tomselect.destroy();
+  }
+
+  function setupDropdowns() {
+    // 1. Ekstrak Unik Grup Pelanggan
+    let groups = [...new Set(appData.pelanggan.map(p => p.grup).filter(Boolean))];
+    let grupOpts = '<option value="">-- Ketik/Pilih Grup --</option>';
+    groups.forEach(g => grupOpts += `<option value="${g}">${g}</option>`);
+    
+    // Assign opsi Grup & Init TomSelect
+    ['selGrup', 'bayarGrup', 'filterRiwayatGrup'].forEach(id => {
+      destroyTS(id); setHtml(id, grupOpts);
+      new TomSelect(`#${id}`, { 
+        create: false, placeholder: '-- Ketik/Pilih Grup --',
+        onChange: function() {
+          if(id === 'selGrup') onGrupChange('Kasir');
+          if(id === 'bayarGrup') onGrupChange('Bayar');
+          if(id === 'filterRiwayatGrup') onGrupChange('Riwayat');
+        }
+      });
+    });
+
+    // 2. Assign Opsi Master Barang (Bisa Dicari)
+    let brgOpts = '<option value="">+ Ketik/Cari Barang</option>';
+    appData.barang.forEach(b => brgOpts += `<option value="${b.id}">${b.nama} (T: Rp ${formatRp(b.harga_tunai)} | U: Rp ${formatRp(b.harga_utang)})</option>`);
+    
+    destroyTS('selBarang'); setHtml('selBarang', brgOpts);
+    new TomSelect('#selBarang', { 
+      create: false, placeholder: '+ Ketik/Cari Barang',
+      onChange: function(val) { if(val) tambahBarang(); }
+    });
+    
+    // 3. Reset Dropdown Pelanggan menjadi kosong & Init
+    ['selPelanggan', 'bayarPelanggan', 'filterRiwayatPel'].forEach(id => {
+      destroyTS(id); setHtml(id, '<option value="">-- Ketik/Pilih Pelanggan --</option>');
+      new TomSelect(`#${id}`, { 
+        create: false, placeholder: '-- Ketik/Pilih Pelanggan --',
+        onChange: function(val) { if(id === 'bayarPelanggan' && val) cekSaldoUtangBayar(); }
+      });
+    });
+  }
+
+  function onGrupChange(view) {
+    let grupId = view === 'Kasir' ? 'selGrup' : (view === 'Bayar' ? 'bayarGrup' : 'filterRiwayatGrup');
+    let pelId = view === 'Kasir' ? 'selPelanggan' : (view === 'Bayar' ? 'bayarPelanggan' : 'filterRiwayatPel');
+    
+    let grupVal = getVal(grupId);
+    let filtered = appData.pelanggan.filter(p => p.grup === grupVal);
+    
+    let pelOpts = '<option value="">-- Ketik/Pilih Pelanggan --</option>';
+    filtered.forEach(p => pelOpts += `<option value="${p.id}">${p.nama}</option>`);
+    
+    destroyTS(pelId);
+    setHtml(pelId, pelOpts);
+    
+    new TomSelect(`#${pelId}`, { 
+      create: false, placeholder: '-- Ketik/Pilih Pelanggan --',
+      onChange: function(val) { if(view === 'Bayar' && val) cekSaldoUtangBayar(); }
+    });
+  }
+
+  async function fetchMasterData(silent = false) {
+    try {
+      if(!silent) document.getElementById('globalLoader').classList.remove('hidden');
+      const res = await callServer('getInitialData');
+      appData = res.data;
+      
+      setupDropdowns(); // Panggil fungsi perakit dropdwon
+
+      if(!silent) {
+        document.getElementById('globalLoader').classList.add('hidden');
+        if(appData.barang.length === 0) showToast("Database siap digunakan", 'success');
+      }
+      
+      const isVisible = id => !document.getElementById(id).classList.contains('hidden');
+      if(isVisible('view-barang')) renderTableBarang();
+      if(isVisible('view-pelanggan')) renderTablePelanggan();
+    } catch (err) {
+      document.getElementById('globalLoader').innerHTML = `<div class="bg-red-50 p-4 rounded text-red-600 font-bold">Error: ${err.message}</div>`;
+    }
+  }
+
+  // MODUL KASIR
+  function onJenisChange() {
+    const jenis = getVal('selJenis');
+    keranjang.forEach(k => {
+      // Abaikan update harga otomatis jika ID diawali MANUAL_ (Barang di luar master)
+      if(String(k.id).startsWith('MANUAL_')) return; 
+      const brg = appData.barang.find(b => b.id === k.id);
+      if(brg) k.harga = (jenis === 'Tunai') ? brg.harga_tunai : brg.harga_utang;
+    });
+    renderKeranjang();
+  }
+
+  function tambahBarang() {
+    const id = getVal('selBarang'); if (!id) return;
+    const brg = appData.barang.find(b => b.id === id);
+    const harga = getVal('selJenis') === 'Tunai' ? brg.harga_tunai : brg.harga_utang;
+    
+    const exist = keranjang.find(k => k.id === id);
+    if (exist) exist.qty += 1;
+    else keranjang.push({ id: brg.id, nama: brg.nama, satuan: brg.satuan, harga: harga, qty: 1 });
+    
+    // Clear pilihan dari TomSelect tanpa men-trigger onChange event loop
+    let ts = document.getElementById('selBarang').tomselect;
+    if(ts) ts.clear(true);
+    
+    renderKeranjang();
+  }
+
+  function tambahBarangManual() {
+    const nama = getVal('txtManualNama').trim();
+    const harga = parseFloat(getVal('txtManualHarga') || 0);
+    
+    if(!nama) return showToast("Masukkan nama item manual", "error");
+    if(harga <= 0) return showToast("Harga harus lebih dari 0", "error");
+
+    keranjang.push({ 
+      id: 'MANUAL_' + new Date().getTime(), 
+      nama: nama + " (Manual)", 
+      satuan: '-', 
+      harga: harga, 
+      qty: 1 
+    });
+    
+    setVal('txtManualNama', ''); setVal('txtManualHarga', '');
+    renderKeranjang();
+  }
+
+  function renderKeranjang() {
+    const list = document.getElementById('keranjangList');
+    if (keranjang.length === 0) { list.innerHTML = `<div class="text-sm text-slate-400 text-center py-4 border-2 border-dashed rounded-lg">Kosong</div>`; } 
+    else {
+      let html = ''; let cat = [];
+      keranjang.forEach((k, idx) => {
+        html += `
+          <div class="flex items-center justify-between bg-white p-2 rounded border shadow-sm">
+            <div class="flex-1"><p class="text-xs font-bold text-slate-800">${k.nama}</p><p class="text-[10px] text-slate-500">Rp ${formatRp(k.harga)} / ${k.satuan}</p></div>
+            <div class="flex items-center gap-1.5 bg-slate-50 rounded border px-1">
+              <button onclick="keranjang[${idx}].qty--; if(keranjang[${idx}].qty<=0) keranjang.splice(${idx},1); renderKeranjang();" class="w-6 h-6 hover:bg-slate-200 text-slate-600 font-bold">-</button>
+              <span class="w-6 text-center text-sm">${k.qty}</span>
+              <button onclick="keranjang[${idx}].qty++; renderKeranjang();" class="w-6 h-6 hover:bg-slate-200 text-slate-600 font-bold">+</button>
+            </div>
+          </div>`;
+        cat.push(`${k.nama} (${k.qty} ${k.satuan})`);
+      });
+      list.innerHTML = html; setVal('txtKeterangan', cat.join(', '));
+    }
+    kalkulasiAkhir();
+  }
+
+  function kalkulasiAkhir() {
+    const jenis = getVal('selJenis');
+    const total = keranjang.reduce((s, i) => s + (i.harga * i.qty), 0);
+    const bayar = parseFloat(getVal('numBayar') || 0);
+    let utang = jenis === 'Utang' ? Math.max(0, total - bayar) : 0;
+
+    setHtml('lblTotal', `Rp ${formatRp(total)}`); setHtml('lblUtang', `Rp ${formatRp(utang)}`);
+  }
+
+  async function prosesSimpan() {
+    const btn = document.getElementById('btnSimpan');
+    const pId = getVal('selPelanggan');
+    if (!pId) return showToast("Pastikan Anda telah memilih Grup dan Pelanggan!", 'error');
+    if (keranjang.length === 0) return showToast("Keranjang belanja kosong!", 'error');
+
+    btn.disabled = true; btn.innerHTML = `Memproses...`;
+    
+    const jenis = getVal('selJenis');
+    const total = keranjang.reduce((s, i) => s + (i.harga * i.qty), 0);
+    const bayar = parseFloat(getVal('numBayar') || 0);
+    const utang = jenis === 'Utang' ? Math.max(0, total - bayar) : 0;
+    let ket = getVal('txtKeterangan').trim();
+    if(jenis === 'Utang' && bayar > 0) ket += ` (Dp Rp ${formatRp(bayar)})`;
+
+    const payload = {
+      tanggal: getVal('txtTanggal'), pelanggan_id: pId, pelanggan_nama: appData.pelanggan.find(p=>p.id===pId).nama,
+      keterangan: ket, jenis_harga: jenis, total: total, utang: utang, bayar: bayar, rincian: keranjang
+    };
+
+    try {
+      const res = await callServer('simpanTransaksi', payload);
+      showToast(res.message);
+      
+      if (jenis === 'Tunai' || bayar > 0) {
+        document.getElementById('notaKosong').classList.add('hidden');
+        document.getElementById('areaNotaPreview').classList.remove('hidden');
+        setHtml('notaTgl', new Date().toLocaleDateString('id-ID'));
+        setHtml('notaNo', res.data.noNota); setHtml('notaPelanggan', payload.pelanggan_nama);
+        setHtml('notaRincian', payload.keterangan.replace(/, /g, '<br>'));
+        setHtml('notaTotalTxt', formatRp(total)); setHtml('notaUtangTxt', formatRp(utang));
+        setHtml('notaBayarTxt', formatRp(jenis === 'Tunai' ? total : bayar));
+      } else {
+        document.getElementById('notaKosong').classList.remove('hidden');
+        document.getElementById('areaNotaPreview').classList.add('hidden');
+      }
+
+      keranjang = []; setVal('numBayar', '0'); renderKeranjang();
+    } catch (err) { showToast(err.message, 'error'); } 
+    finally { btn.disabled = false; btn.innerHTML = `<i data-lucide="check-circle" class="w-5 h-5"></i> Simpan Transaksi`; lucide.createIcons(); }
+  }
+
+  function cetakNotaSaja() {
+    const html = document.getElementById('areaNotaPreview').innerHTML;
+    document.getElementById('areaCetakFormat').innerHTML = `<div style="width:280px; margin:auto; padding:20px; font-family:monospace; color:#000; font-size:12px;">${html.replace(/<button.*?>.*?<\/button>/g, '')}</div>`;
+    window.print();
+  }
+
+  // BAYAR UTANG & RIWAYAT
+  async function cekSaldoUtangBayar() {
+    const pId = getVal('bayarPelanggan');
+    if(!pId) { setHtml('lblBayarSisaUtang', 'Rp 0'); return; }
+    
+    setHtml('lblBayarSisaUtang', 'Memuat...');
+    try {
+      const res = await callServer('getRiwayatUtang', { pelanggan_id: pId });
+      setHtml('lblBayarSisaUtang', `Rp ${formatRp(res.data.saldoUtang)}`);
+      document.getElementById('bayarNominal').value = res.data.saldoUtang > 0 ? res.data.saldoUtang : '';
+    } catch(err) { setHtml('lblBayarSisaUtang', 'Error'); }
+  }
+
+  async function prosesBayarUtang() {
+    const pId = getVal('bayarPelanggan');
+    const nominal = parseFloat(getVal('bayarNominal') || 0);
+    if(!pId) return showToast("Pilih pelanggan", "error");
+    if(nominal <= 0) return showToast("Nominal tidak valid", "error");
+
+    openConfirm(`Konfirmasi penerimaan pembayaran sebesar Rp ${formatRp(nominal)}?`, async () => {
+      const btn = document.getElementById('btnProsesBayar');
+      btn.disabled = true; btn.innerHTML = "Memproses...";
+      try {
+        await callServer('simpanTransaksi', {
+          tanggal: getVal('bayarTanggal'), pelanggan_id: pId, pelanggan_nama: appData.pelanggan.find(p=>p.id===pId).nama,
+          keterangan: getVal('bayarKeterangan').trim(), jenis_harga: 'Bayar Utang',
+          total: 0, utang: 0, bayar: nominal, rincian: []
+        });
+        showToast("Pembayaran berhasil dicatat");
+        setVal('bayarNominal', ''); setVal('bayarKeterangan', 'Pembayaran cicilan / pelunasan utang');
+        cekSaldoUtangBayar(); 
+      } catch(err) { showToast(err.message, "error"); }
+      finally { btn.disabled = false; btn.innerHTML = `<i data-lucide="check" class="w-5 h-5"></i> Proses Pembayaran`; lucide.createIcons(); }
+    });
+  }
+
+  async function loadRiwayat(page) {
+    const pId = getVal('filterRiwayatPel');
+    if(!pId) return showToast("Pilih pelanggan untuk melihat riwayat", "error");
+    
+    document.getElementById('loaderRiwayat').classList.remove('hidden');
+    try {
+      const res = await callServer('getRiwayatUtang', { pelanggan_id: pId, tgl_mulai: getVal('filterRiwayatMulai'), tgl_akhir: getVal('filterRiwayatAkhir'), page: page });
+      currentRiwayat = res.data.rows; pagination = res.data.pagination;
+      setHtml('lblTotalUtangGlobal', formatRp(res.data.saldoUtang));
+      
+      let html = '';
+      currentRiwayat.forEach(r => {
+        html += `<tr class="hover:bg-slate-50"><td class="px-4 py-3 align-top">${r.tanggal.split('T')[0]}</td><td class="px-4 py-3"><span class="text-[10px] font-bold text-blue-600 border border-blue-200 px-1 rounded bg-blue-50">${r.no_nota}</span><br><span class="text-xs">${r.keterangan}</span></td><td class="px-4 py-3 text-right text-red-600 font-bold">Rp ${formatRp(r.utang)}</td><td class="px-4 py-3 text-right text-emerald-600 font-bold">Rp ${formatRp(r.bayar)}</td></tr>`;
+      });
+      setHtml('tblRiwayatBody', html || `<tr><td colspan="4" class="text-center py-6 text-slate-400">Tidak ada riwayat pada periode ini.</td></tr>`);
+      
+      setHtml('pgRiwayat', `Halaman ${pagination.page} / ${pagination.totalPages||1}`);
+      document.getElementById('btnRiwayatPrev').disabled = !pagination.hasPrevPage;
+      document.getElementById('btnRiwayatNext').disabled = !pagination.hasNextPage;
+    } catch(err) { showToast(err.message, "error"); }
+    finally { document.getElementById('loaderRiwayat').classList.add('hidden'); }
+  }
+
+  function cetakLaporanRiwayat() {
+    if(currentRiwayat.length === 0) return showToast("Data kosong", "error");
+    const pId = getVal('filterRiwayatPel'); const pNama = appData.pelanggan.find(p=>p.id===pId).nama;
+    let bank = appData.pengaturan.nama_bank ? appData.pengaturan : {nama_bank:'-', no_rek:'-', atas_nama:'-'};
+    
+    let html = ''; let totalTrx = 0; let idx = 1;
+    currentRiwayat.forEach(nota => {
+      if(nota.utang > 0 && nota.rincian_barang) {
+        nota.rincian_barang.forEach(item => {
+          totalTrx += parseFloat(item.jumlah);
+          html += `<tr><td style="border:1px solid #000; padding:5px; text-align:center;">${idx++}</td><td style="border:1px solid #000; padding:5px; text-align:center;">${nota.tanggal.split('T')[0]}</td><td style="border:1px solid #000; padding:5px;">${item.nama_barang}</td><td style="border:1px solid #000; padding:5px; text-align:center;">${item.banyak} ${item.satuan}</td><td style="border:1px solid #000; padding:5px; text-align:right;">Rp ${formatRp(item.harga_satuan)}</td><td style="border:1px solid #000; padding:5px; text-align:right;">Rp ${formatRp(item.jumlah)}</td></tr>`;
+        });
+      }
+    });
+
+    document.getElementById('areaCetakFormat').innerHTML = `
+      <div style="font-family:Arial,sans-serif; color:#000; background:#fff; padding:20px;">
+        <table style="width:100%; font-size:14px; font-weight:bold; margin-bottom:15px; border-bottom:2px solid #000;">
+          <tr><td>Periode: ${getVal('filterRiwayatMulai')} s.d ${getVal('filterRiwayatAkhir')}</td><td style="text-align:right;">Batam, ${new Date().toLocaleDateString('id-ID')}</td></tr>
+          <tr><td style="padding-bottom:10px;">Pelanggan: <span style="color:#b91c1c;">${pNama}</span></td><td style="text-align:right;">WARUNG BUNDA CINTA</td></tr>
+        </table>
+        <h3 style="text-align:center; font-size:16px;">Rincian Transaksi Utang</h3>
+        <table style="width:100%; border-collapse:collapse; font-size:13px; margin-top:10px;">
+          <thead style="background:#f1f5f9;"><tr><th style="border:1px solid #000; padding:5px;">No</th><th style="border:1px solid #000; padding:5px;">Tanggal</th><th style="border:1px solid #000; padding:5px;">Barang</th><th style="border:1px solid #000; padding:5px;">Qty</th><th style="border:1px solid #000; padding:5px;">Harga</th><th style="border:1px solid #000; padding:5px;">Jumlah</th></tr></thead>
+          <tbody>${html || '<tr><td colspan="6" style="text-align:center; padding:10px;">Tidak ada rincian pembelian.</td></tr>'}
+          <tr style="background:#f1f5f9; font-weight:bold;"><td colspan="5" style="border:1px solid #000; padding:5px; text-align:right;">TOTAL PERIODE INI</td><td style="border:1px solid #000; padding:5px; text-align:right;">Rp ${formatRp(totalTrx)}</td></tr></tbody>
+        </table>
+        <div style="margin-top:30px; border:1px dashed #000; padding:15px; font-size:13px; width:fit-content;"><b>Info Transfer:</b><br>Bank: ${bank.nama_bank}<br>No. Rek: ${bank.no_rek}<br>A/N: ${bank.atas_nama}</div>
+      </div>`;
+    window.print();
+  }
+
+  // SEMUA TRANSAKSI
+  async function loadTransaksi(page) {
+    document.getElementById('loaderTrx').classList.remove('hidden');
+    try {
+      const res = await callServer('getSemuaTransaksi', { search: getVal('searchTrx'), page: page });
+      paginationTrx = res.data.pagination;
+      let html = '';
+      res.data.rows.forEach(t => {
+        let badge = t.jenis === 'Tunai' ? 'bg-green-100 text-green-700' : (t.jenis === 'Bayar Utang' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700');
+        let nilai = t.jenis === 'Utang' ? t.utang : (t.jenis === 'Bayar Utang' ? t.bayar : t.total);
+        html += `
+          <tr class="hover:bg-slate-50">
+            <td class="px-4 py-3 align-top whitespace-nowrap text-xs">${t.tanggal.split('T')[0]}</td>
+            <td class="px-4 py-3 align-top"><span class="text-[10px] font-bold text-slate-500 border rounded px-1">${t.no_nota}</span><br><span class="font-semibold text-slate-800">${t.pelanggan}</span><br><span class="text-xs px-1.5 rounded ${badge}">${t.jenis}</span></td>
+            <td class="px-4 py-3 align-top"><span class="font-bold text-slate-700">Rp ${formatRp(nilai)}</span><br><span class="text-xs text-slate-500">${t.keterangan}</span></td>
+            <td class="px-4 py-3 align-top text-center"><button onclick="batalkanTrx('${t.id}')" class="text-xs bg-red-50 text-red-600 hover:bg-red-100 px-2 py-1 rounded border border-red-200">Batalkan</button></td>
+          </tr>`;
+      });
+      setHtml('tblTrxBody', html || `<tr><td colspan="4" class="text-center py-6 text-slate-400">Tidak ada transaksi.</td></tr>`);
+      setHtml('pgTrx', `Halaman ${paginationTrx.page} / ${paginationTrx.totalPages||1}`);
+      document.getElementById('btnTrxPrev').disabled = !paginationTrx.hasPrevPage;
+      document.getElementById('btnTrxNext').disabled = !paginationTrx.hasNextPage;
+    } catch(err) { showToast(err.message, "error"); }
+    finally { document.getElementById('loaderTrx').classList.add('hidden'); }
+  }
+
+  function batalkanTrx(id) {
+    openConfirm("Membatalkan transaksi akan MENGHAPUS riwayat ini dan mengembalikan saldo piutang jika ada. Lanjutkan?", async () => {
+      try { await callServer('batalkanTransaksi', { id: id }); showToast("Transaksi Dibatalkan"); loadTransaksi(paginationTrx.page); } 
+      catch(err) { showToast(err.message, "error"); }
+    });
+  }
+
+  // MASTER BARANG
+  function renderTableBarang() {
+    let html = '';
+    appData.barang.forEach(b => { html += `<tr class="hover:bg-slate-50"><td class="px-4 py-3"><span class="font-medium">${b.nama}</span><br><span class="text-[10px] text-slate-400 border px-1 rounded">${b.satuan}</span></td><td class="px-4 py-3 text-slate-700">Rp ${formatRp(b.harga_tunai)}</td><td class="px-4 py-3 text-red-600">Rp ${formatRp(b.harga_utang)}</td><td class="px-4 py-3 text-center"><button onclick="editBarang('${b.id}')" class="text-blue-600 hover:underline text-sm mr-3">Edit</button><button onclick="hapusMaster('Master_Barang','${b.id}')" class="text-red-600 hover:underline text-sm">Hapus</button></td></tr>`; });
+    setHtml('tblBarangBody', html || `<tr><td colspan="4" class="text-center py-6 text-slate-400">Data kosong.</td></tr>`);
+  }
+  function bukaModalBarang() { setVal('mb_id',''); setVal('mb_nama',''); setVal('mb_tunai',''); setVal('mb_utang',''); setVal('mb_satuan',''); setHtml('mbTitle','Tambah Barang'); openModal('modalBarang'); }
+  function editBarang(id) { const b = appData.barang.find(x=>x.id===id); setVal('mb_id',b.id); setVal('mb_nama',b.nama); setVal('mb_tunai',b.harga_tunai); setVal('mb_utang',b.harga_utang); setVal('mb_satuan',b.satuan); setHtml('mbTitle','Edit Barang'); openModal('modalBarang'); }
+  async function simpanBarang() {
+    if(!getVal('mb_nama')) return showToast("Nama wajib diisi", "error");
+    const data = { id: getVal('mb_id'), nama: getVal('mb_nama'), harga_tunai: getVal('mb_tunai')||0, harga_utang: getVal('mb_utang')||0, satuan: getVal('mb_satuan') };
+    try { await callServer('simpanMaster', { sheetName: 'Master_Barang', data: data }); closeModal('modalBarang'); showToast("Berhasil disimpan"); fetchMasterData(true); } catch(err){ showToast(err.message, "error"); }
+  }
+
+  // MASTER PELANGGAN
+  function renderTablePelanggan() {
+    let html = '';
+    appData.pelanggan.forEach(p => { html += `<tr class="hover:bg-slate-50"><td class="px-4 py-3 font-medium">${p.nama}</td><td class="px-4 py-3"><span class="text-xs bg-slate-100 px-2 py-1 rounded border border-slate-200">${p.grup}</span></td><td class="px-4 py-3 text-slate-500">${p.telepon||'-'}</td><td class="px-4 py-3 text-center"><button onclick="editPelanggan('${p.id}')" class="text-blue-600 hover:underline text-sm mr-3">Edit</button><button onclick="hapusMaster('Master_Pelanggan','${p.id}')" class="text-red-600 hover:underline text-sm">Hapus</button></td></tr>`; });
+    setHtml('tblPelangganBody', html || `<tr><td colspan="4" class="text-center py-6 text-slate-400">Data kosong.</td></tr>`);
+  }
+  function bukaModalPelanggan() { setVal('mp_id',''); setVal('mp_nama',''); setVal('mp_grup','Umum'); setVal('mp_telp',''); setHtml('mpTitle','Tambah Pelanggan'); openModal('modalPelanggan'); }
+  function editPelanggan(id) { const p = appData.pelanggan.find(x=>x.id===id); setVal('mp_id',p.id); setVal('mp_nama',p.nama); setVal('mp_grup',p.grup); setVal('mp_telp',p.telepon); setHtml('mpTitle','Edit Pelanggan'); openModal('modalPelanggan'); }
+  async function simpanPelanggan() {
+    if(!getVal('mp_nama')) return showToast("Nama wajib diisi", "error");
+    const data = { id: getVal('mp_id'), nama: getVal('mp_nama'), grup: getVal('mp_grup'), telepon: getVal('mp_telp') };
+    try { await callServer('simpanMaster', { sheetName: 'Master_Pelanggan', data: data }); closeModal('modalPelanggan'); showToast("Berhasil disimpan"); fetchMasterData(true); } catch(err){ showToast(err.message, "error"); }
+  }
+
+  // MASTER UMUM
+  function hapusMaster(sheetName, id) {
+    openConfirm("Anda yakin ingin menghapus data ini?", async () => {
+      try { await callServer('hapusMaster', { sheetName: sheetName, id: id }); showToast("Data dihapus"); fetchMasterData(true); } catch(err) { showToast(err.message, "error"); }
+    });
+  }
+
+  function isiFormPengaturan() {
+    const p = appData.pengaturan;
+    if(p) { setVal('set_id', p.id||''); setVal('set_bank', p.nama_bank||''); setVal('set_rek', p.no_rek||''); setVal('set_nama', p.atas_nama||''); setVal('set_qris', p.url_qris||''); }
+  }
+  async function simpanPengaturan() {
+    const data = { id: getVal('set_id'), nama_bank: getVal('set_bank'), no_rek: getVal('set_rek'), atas_nama: getVal('set_nama'), url_qris: getVal('set_qris') };
+    try { await callServer('simpanMaster', { sheetName: 'Pengaturan', data: data }); showToast("Pengaturan disimpan"); fetchMasterData(true); } catch(err){ showToast(err.message, "error"); }
+  }
+</script>
+</body>
+</html>
